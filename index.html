@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ตรวจร้านเวียงหลวง</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="WL Audit">
+<meta name="theme-color" content="#c4431c">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:wght@500;700&family=Sarabun:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light}body{margin:0}[hidden]{display:none!important}
+/* คอลัมน์เดียว สำหรับเดินตรวจด้วยมือถือ */
+:root{--bg:#f6f4f1;--card:#fff;--fg:#211c1a;--mute:#6f6560;--line:#ded7d1;--ember:#c4431c;--onember:#fff;--ok:#23743f;--bad:#b42318;--na:#6b6b6b}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171312;--card:#221c1a;--fg:#f3ece8;--mute:#ab9f98;--line:#3b322e;--ember:#ff7a45;--onember:#1b0f0a;--ok:#5fc57f;--bad:#ff7a6e;--na:#a5a5a5;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#171312;--card:#221c1a;--fg:#f3ece8;--mute:#ab9f98;--line:#3b322e;--ember:#ff7a45;--onember:#1b0f0a;--ok:#5fc57f;--bad:#ff7a6e;--na:#a5a5a5;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:16px/1.55 Sarabun,sans-serif}
+main{max-width:640px;margin:0 auto;padding-block:16px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,summary b{font-family:Kanit,sans-serif;line-height:1.3}
+h1{font-size:24px;margin:0}h2{font-size:18px;margin:20px 0 8px}
+.mute{color:var(--mute);font-size:14px}
+button,input,textarea,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0;max-width:100%}
+button{cursor:pointer}:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
+.primary{background:var(--ember);color:var(--onember);border-color:var(--ember);font-weight:600}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1 1 130px}
+label{display:block;font-size:13px;color:var(--mute)}label>*{width:100%;color:var(--fg);font-size:16px}
+.stats{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding-block:10px;z-index:5;border-bottom:1px solid var(--line)}
+.nums{display:flex;gap:16px;align-items:baseline;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.big{font:700 34px Kanit,sans-serif}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--ember)}
+.edit{display:grid;gap:6px}.edit input:not([type=checkbox]),.edit textarea{width:100%;background:var(--bg)}
+.line{display:flex;justify-content:space-between;gap:8px;align-items:center}.line input{width:auto}.line label{display:flex;gap:6px;align-items:center;font-size:15px}
+.del{color:var(--bad)}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:14px}
+nav button[aria-pressed="true"]{border-color:var(--ember);color:var(--ember);font-weight:600}
+details{border:1px solid var(--line);border-radius:10px;background:var(--card);margin-top:10px}
+summary{padding:12px;cursor:pointer;display:flex;justify-content:space-between;gap:8px}
+.item{padding:12px;border-top:1px solid var(--line)}
+.crit{color:var(--ember);font-size:13px;font-weight:600;margin-left:6px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.seg button{background:transparent}
+.seg [data-r="p"][aria-pressed="true"]{border-color:var(--ok);color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok);font-weight:600}
+.seg [data-r="f"][aria-pressed="true"]{border-color:var(--bad);color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad);font-weight:600}
+.seg [data-r="n"][aria-pressed="true"]{border-color:var(--na);box-shadow:inset 0 0 0 1px var(--na);font-weight:600}
+.fix{display:grid;gap:6px;margin-top:8px}.fix textarea{width:100%;background:var(--bg)}
+.card{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:12px;margin-top:10px}
+pre{white-space:pre-wrap;font:14px/1.6 Sarabun,sans-serif}
+</style>
+</head>
+<body>
+<main>
+<h1>ตรวจร้านเวียงหลวง</h1>
+<div class="mute">สาขาแม่สาย · <span id="status">กำลังเชื่อมต่อ…</span></div>
+<div class="row" style="margin-top:10px"><select id="pick" aria-label="เลือกรอบตรวจ"></select><button class="primary" id="new" style="flex:0 1 auto">+ รอบตรวจใหม่</button></div>
+<div id="app">
+<div id="round" hidden>
+<div class="row" style="margin-top:8px"><label>วันที่ตรวจ<input type="date" id="date"></label><label>ผู้ตรวจ<input id="who" placeholder="ชื่อผู้ตรวจ"></label></div>
+<div class="stats"><div class="nums"><span class="big" id="score">–</span><span id="counts" class="mute"></span></div><div class="bar"><i id="prog"></i></div></div>
+</div>
+<nav><button data-v="check">ตรวจ</button><button data-v="fix">ต้องแก้</button><button data-v="hist">ประวัติ</button><button data-v="edit">แก้หัวข้อ</button></nav>
+<div id="view"></div>
+</div>
+</main>
+<script>
+const RAW=`หน้าร้าน
+ป้ายร้านและป้ายราคา 199 / 329|สะอาด ไฟติด ราคาตรงปัจจุบัน
+ป้ายเด็กต่ำกว่า 110 ซม. ทานฟรี|เห็นชัด มีจุดวัดส่วนสูง
+!ที่จอดรถและทางเข้า|ไฟสว่าง พื้นไม่เป็นหลุม จุดใกล้คลองมีแนวกั้นหรือป้ายเตือน
+จุดต้อนรับและคิวจอง|มีคนประจำ รายการจองเป็นปัจจุบัน
+โทรศัพท์รับจอง 095-451-1791|โทรติด มีคนรับ
+ความสะอาดรอบร้าน|ไม่มีขยะ น้ำขัง หรือกลิ่นเหม็น
+#พื้นที่นั่ง
+โต๊ะและเก้าอี้|เช็ดสะอาด ไม่เหนียว ไม่โยก ไม่หัก
+!พื้นร้านและทางเดิน|แห้ง ไม่ลื่น ไม่มีของกีดขวาง
+หลังคา พัดลม และการระบายอากาศ|หลังคาไม่รั่ว พัดลมทำงาน ควันไม่อบ
+!หลอดไฟและสายไฟ|ไฟติดครบ ไม่มีสายเปลือยหรือปลั๊กใกล้น้ำ
+อุปกรณ์บนโต๊ะ|จาน ชาม ตะเกียบ คีบ ครบ สะอาด ไม่บิ่น
+มดและแมลง|ไม่พบแมลงบริเวณโต๊ะและไลน์อาหาร
+#เตาถ่านและความปลอดภัย
+!เตาและกระทะ|ไม่แตกร้าว ล้างไม่มีคราบไหม้สะสม
+!ช่องวางเตาและที่รองกันร้อน|เตาวางมั่นคง โต๊ะไม่ไหม้หรือผุ
+!จุดติดถ่าน|ห่างจากลูกค้าและของติดไฟ มีคนเฝ้า
+!การยกเตาเสิร์ฟ|ใช้อุปกรณ์จับ เตือนลูกค้าก่อนยก
+!ถังดับเพลิง|เข็มอยู่ช่องเขียว หยิบง่าย พนักงานใช้เป็น
+ชุดปฐมพยาบาล|มียาทาแผลไฟไหม้ ของไม่หมดอายุ
+!ที่ดับและทิ้งถ่านใช้แล้ว|ภาชนะโลหะมีฝา ดับสนิท แยกจากขยะ
+#ไลน์อาหาร
+!หมูหมักและเนื้อสไลด์|แช่เย็นไม่เกิน 5°C สีและกลิ่นปกติ
+!ถาดและตู้ตักอาหาร|สะอาด มีฝาหรือที่กัน น้ำแข็งพอ
+!ที่คีบ|มีครบทุกถาด แยกดิบกับพร้อมทาน
+ผักสด|ล้างแล้ว สด ไม่เหี่ยวหรือช้ำ
+น้ำจิ้มสูตรเวียงหลวง|รสตามสูตร มีวันที่ทำ ภาชนะมีฝา
+การเติมอาหาร|เมนูหลักไม่ขาดช่วง ไม่เทของใหม่ทับของเก่า
+ของทานเล่น ของหวาน เครื่องดื่ม น้ำแข็ง|สะอาด ที่ตักน้ำแข็งไม่แช่ในถัง
+#ซีฟู้ด
+!กุ้งแม่น้ำและกุ้ง|สด เนื้อแน่น หัวไม่หลุด แช่น้ำแข็งตลอด
+!ปู|สด ไม่มีกลิ่นแอมโมเนีย
+!หมึก|สีใส เนื้อแน่น ไม่เป็นเมือก
+!หอย|คัดตัวตาย เปลือกแตก และมีกลิ่นออก
+วันรับของและการหมุนสต็อก|ติดวันที่รับ ใช้ของเข้าก่อนออกก่อน
+#ครัวและคลัง
+!อุณหภูมิตู้เย็น|0–5°C มีบันทึกประจำวัน
+!อุณหภูมิตู้แช่แข็ง|-18°C หรือต่ำกว่า
+!การแยกเก็บในตู้|เนื้อ ซีฟู้ด ผัก แยกกัน ของดิบอยู่ล่าง
+!เขียงและมีด|แยกใช้ตามประเภท ล้างหลังใช้
+พื้นที่เตรียมอาหารและพื้นครัว|สะอาด แห้ง ไม่มีเศษอาหารค้าง
+ห้องเก็บของแห้งและถ่าน|วางยกจากพื้น ถ่านแยกจากอาหาร ไม่ชื้น
+!ถังแก๊สและเตาครัว|ไม่มีกลิ่นรั่ว สายไม่กรอบ ปิดวาล์วเมื่อเลิกใช้
+!สัตว์พาหะ (หนู แมลงสาบ แมลงวัน)|ไม่พบตัวหรือร่องรอย
+#ล้างจานและขยะ
+!จุดล้างจาน|ล้างและน้ำสะอาดครบขั้นตอน คว่ำให้แห้ง
+การล้างกระทะและเตา|แยกจากจานชาม ไม่วางบนพื้น
+!ท่อระบายน้ำและบ่อดักไขมัน|ไม่อุดตัน ตักไขมันตามรอบ
+ถังขยะ|มีฝา มีถุง ไม่ล้น
+!น้ำเสียและเศษอาหาร|ไม่ปล่อยลงคลองชลประทาน
+#ห้องน้ำ
+!พื้นและสุขภัณฑ์|สะอาด ไม่ลื่น ไม่มีกลิ่น กดน้ำได้
+สบู่ กระดาษ และถังขยะ|มีครบ ไม่ล้น
+ประตู กลอน และไฟ|ใช้งานได้ทุกห้อง
+รอบทำความสะอาด|มีใบเช็กและลงชื่อตามรอบ
+#พนักงาน
+เครื่องแบบและความสะอาดส่วนตัว|ชุดสะอาด เก็บผม เล็บสั้น
+!การล้างมือและถุงมือ|ล้างก่อนจับอาหารและหลังเข้าห้องน้ำ
+!สุขภาพพนักงาน|คนป่วยท้องเสียหรือมีแผลเปิดไม่จับอาหาร
+การบริการ|ทักทาย เปลี่ยนเตาและเก็บจานทันเวลา
+กำลังคนต่อรอบ|มาครบตามกะ รู้โซนของตัวเอง
+#แคชเชียร์และปิดร้าน
+!การคิดเงิน|นับหัวและแพ็กเกจ 199 / 329 ตรงกับบิล
+!เงินสดและยอดโอน|ยอดตรงกับบิลตอนปิดกะ
+!ของเหลือหลังปิด|ของที่วางบนไลน์แล้วคัดทิ้งตามเกณฑ์ บันทึกของเสีย
+!ปิดไฟ แก๊ส และถ่าน|ถ่านดับสนิท ปิดแก๊สและอุปกรณ์ครบ
+ล็อกร้านและตู้แช่|ล็อกครบ ตู้แช่ปิดสนิทและยังทำงาน`;
+const G=("หน้าร้าน"+RAW.slice(RAW.indexOf("\n"))).split("\n#").map(b=>{const [name,...ls]=b.split("\n");return{name,items:ls.map(l=>{const c=l[0]==="!";const [t,s]=(c?l.slice(1):l).split("|");return{t,s,c}})}});
+let n=0;G.forEach((g,x)=>{g.id="g"+(x+1);g.items.forEach(i=>i.k="i"+(++n))});
+let master=null;
+const mg=()=>master?.groups||G;
+const tplOf=a=>a?.tpl?.groups||G;
+const all=a=>tplOf(a).flatMap(g=>g.items.map(i=>({...i,g:g.name})));
+const rid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const $=id=>document.getElementById(id);
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+let audits={},cur=null,view="check",db=null,canWrite=true,open=new Set(["g1"]),queue=Promise.resolve();
+const LS="wl-audit";
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const status=t=>$("status").textContent=t;
+function local(){try{localStorage.setItem(LS,JSON.stringify(audits))}catch(e){status("บันทึกในเครื่องนี้ไม่ได้")}}
+function merge(a,b){for(const k in b){if(b[k]&&typeof b[k]==="object"&&!Array.isArray(b[k]))a[k]=merge({...a[k]},b[k]);else a[k]=b[k]}return a}
+function save(id,patch,create){
+  audits[id]=merge({...audits[id]},patch);
+  if(!db){local();return}
+  const ref=db.collection("audits").doc(id);
+  write(()=>create?ref.set(patch):ref.update(patch));
+}
+function write(job){
+  status("กำลังบันทึก…");
+  queue=queue.then(job).then(()=>status("บันทึกแล้ว"))
+    .catch(e=>status(e.code==="invalid_argument"?"บันทึกไม่ได้ (อาจมีสิทธิ์ดูอย่างเดียว)":"บันทึกไม่สำเร็จ ลองกดใหม่อีกครั้ง"));
+}
+// แก้หัวข้อ: มีผลกับรอบล่าสุดและรอบถัดไป รอบเก่าคงหัวข้อเดิม
+function editTpl(fn){
+  const groups=JSON.parse(JSON.stringify(mg()));fn(groups);master={groups};
+  if(db)write(()=>db.doc("config/checklist").set({groups}));
+  else try{localStorage.setItem(LS+"-tpl",JSON.stringify(master))}catch(e){status("บันทึกในเครื่องนี้ไม่ได้")}
+  const last=ids()[0];if(last)save(last,{tpl:{groups}});
+}
+const ans=(k,a=audits[cur])=>(a&&a.a&&a.a[k])||{};
+function stat(a){let p=0,f=0,cf=0;const list=all(a);list.forEach(i=>{const r=ans(i.k,a).r;if(r==="p")p++;else if(r==="f"){f++;if(i.c)cf++}});return{p,f,cf,total:list.length,done:p+f,score:p+f?Math.round(p*100/(p+f))+"%":"–"}}
+const ids=()=>Object.keys(audits).sort((x,y)=>(audits[y].date+audits[y].created).localeCompare(audits[x].date+audits[x].created));
+function head(){
+  const list=ids();if(!audits[cur])cur=list[0]||null;
+  $("round").hidden=!cur||view==="edit";$("pick").hidden=!cur;
+  document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===view));
+  $("pick").replaceChildren(...list.map(id=>el("option",{value:id,textContent:audits[id].date+" · "+(audits[id].who||"ไม่ระบุผู้ตรวจ"),selected:id===cur})));
+  if(!cur)return;const a=audits[cur],s=stat(a);
+  if(document.activeElement!==$("date"))$("date").value=a.date;
+  if(document.activeElement!==$("who"))$("who").value=a.who||"";
+  $("score").textContent=s.score;
+  $("counts").textContent=`ตรวจแล้ว ${s.done}/${s.total} · ไม่ผ่าน ${s.f} · สำคัญมาก ${s.cf}`;
+  $("prog").style.width=(s.total?s.done*100/s.total:0)+"%";
+}
+function field(i,key,label,type){
+  const x=el(type==="area"?"textarea":"input",{id:key+"-"+i.k,value:ans(i.k)[key]||"",disabled:!canWrite});
+  if(type==="date")x.type="date";if(type==="area")x.rows=2;
+  x.onchange=()=>save(cur,{a:{[i.k]:{[key]:x.value}}});
+  return el("label",{},label,x);
+}
+function itemEl(i){
+  const r=ans(i.k).r;
+  const seg=el("div",{className:"seg"},...[["p","ผ่าน"],["f","ไม่ผ่าน"]].map(([v,t])=>{
+    const b=el("button",{textContent:t,disabled:!canWrite});b.dataset.r=v;b.setAttribute("aria-pressed",r===v);
+    b.onclick=()=>{save(cur,{a:{[i.k]:{r:r===v?"":v}}});render()};return b}));
+  const d=el("div",{className:"item"},el("div",{},el("strong",{textContent:i.t}),i.c?el("span",{className:"crit",textContent:"สำคัญมาก"}):""),el("div",{className:"mute",textContent:i.s}),seg);
+  const box=el("div",{className:"fix"},field(i,"note",r==="f"?"หมายเหตุ / สิ่งที่ต้องแก้":"หมายเหตุ","area"));
+  if(r==="f")box.append(el("div",{className:"row"},field(i,"owner","ผู้รับผิดชอบ"),field(i,"due","กำหนดเสร็จ","date")));
+  d.append(box);
+  return d;
+}
+function report(){
+  const a=audits[cur],s=stat(a),list=all(a),bad=list.filter(i=>ans(i.k).r==="f").sort((x,y)=>y.c-x.c);
+  const notes=list.filter(i=>ans(i.k).r!=="f"&&ans(i.k).note).map(i=>`- ${i.g}: ${i.t} - ${ans(i.k).note}`);
+  return [`ผลตรวจร้านเวียงหลวง ${a.date}`,`ผู้ตรวจ: ${a.who||"-"}`,`คะแนน ${s.score} · ตรวจ ${s.done}/${s.total} · ไม่ผ่าน ${s.f}`,"",...bad.map((i,x)=>{const v=ans(i.k);return `${x+1}. ${i.c?"[สำคัญมาก] ":""}${i.g}: ${i.t}${v.note?" - "+v.note:""}${v.owner?" ("+v.owner+")":""}${v.due?" ภายใน "+v.due:""}`}),...(notes.length?["","หมายเหตุอื่น",...notes]:[])].join("\n");
+}
+function input(value,label,onSave,area){
+  const x=el(area?"textarea":"input",{value,disabled:!canWrite});if(area)x.rows=2;
+  x.onchange=()=>onSave(x.value.trim());return el("label",{},label,x);
+}
+function delBtn(text,go){
+  const b=el("button",{className:"del",textContent:text,disabled:!canWrite});
+  b.onclick=()=>{if(b.dataset.sure){go();render()}else{b.dataset.sure=1;b.textContent="กดอีกครั้งเพื่อลบ";setTimeout(()=>{delete b.dataset.sure;b.textContent=text},3000)}};
+  return b;
+}
+function editor(){
+  const G_=gs=>id=>gs.find(g=>g.id===id);
+  const setItem=(gid,k,key,v)=>editTpl(gs=>{const i=G_(gs)(gid)?.items.find(i=>i.k===k);if(i)i[key]=v});
+  const groups=mg().map(g=>{
+    const items=g.items.map(i=>{
+      const c=el("input",{type:"checkbox",checked:!!i.c,disabled:!canWrite});c.onchange=()=>setItem(g.id,i.k,"c",c.checked);
+      return el("div",{className:"item edit"},input(i.t,"หัวข้อ",v=>setItem(g.id,i.k,"t",v)),input(i.s||"","รายละเอียด / เกณฑ์ผ่าน",v=>setItem(g.id,i.k,"s",v),true),
+        el("div",{className:"line"},el("label",{},c,"สำคัญมาก"),delBtn("ลบข้อนี้",()=>editTpl(gs=>{const x=G_(gs)(g.id);if(x)x.items=x.items.filter(y=>y.k!==i.k)}))));
+    });
+    const add=el("button",{textContent:"+ เพิ่มข้อในหมวดนี้",disabled:!canWrite});
+    add.onclick=()=>{editTpl(gs=>G_(gs)(g.id)?.items.push({k:rid("i"),t:"หัวข้อใหม่",s:"",c:false}));render()};
+    const d=el("details",{open:open.has("e"+g.id)},el("summary",{},el("b",{textContent:g.name}),el("span",{className:"mute",textContent:g.items.length+" ข้อ"})),
+      el("div",{className:"item edit"},input(g.name,"ชื่อหมวด",v=>{if(v)editTpl(gs=>{const x=G_(gs)(g.id);if(x)x.name=v})})),...items,
+      el("div",{className:"item line"},add,delBtn("ลบหมวด",()=>editTpl(gs=>gs.splice(gs.findIndex(x=>x.id===g.id),1)))));
+    d.ontoggle=()=>d.open?open.add("e"+g.id):open.delete("e"+g.id);return d;
+  });
+  const addG=el("button",{className:"primary",textContent:"+ เพิ่มหมวดใหม่",disabled:!canWrite,style:"margin-top:12px;width:100%"});
+  addG.onclick=()=>{const id=rid("g");open.add("e"+id);editTpl(gs=>gs.push({id,name:"หมวดใหม่",items:[]}));render()};
+  return [el("p",{className:"mute",textContent:"บันทึกอัตโนมัติ มีผลกับรอบตรวจล่าสุดและรอบต่อไป รอบก่อนหน้ายังใช้หัวข้อเดิม"}),...groups,addG];
+}
+function render(){
+  head();const box=$("view"),y=scrollY;
+  if(view==="edit")box.replaceChildren(...editor());
+  else if(!cur)box.replaceChildren(el("div",{className:"card",textContent:"ยังไม่มีรอบตรวจ กด “+ รอบตรวจใหม่” เพื่อเริ่มเดินตรวจ"}));
+  else if(view==="check")box.replaceChildren(...tplOf(audits[cur]).map(g=>{
+    const done=g.items.filter(i=>["p","f"].includes(ans(i.k).r)).length,f=g.items.filter(i=>ans(i.k).r==="f").length;
+    const d=el("details",{open:open.has(g.id)},el("summary",{},el("b",{textContent:g.name}),el("span",{className:"mute",textContent:`${done}/${g.items.length}${f?" · ไม่ผ่าน "+f:""}`})),...g.items.map(itemEl));
+    d.ontoggle=()=>d.open?open.add(g.id):open.delete(g.id);return d}));
+  else if(view==="fix"){
+    const list=all(audits[cur]),bad=list.filter(i=>ans(i.k).r==="f").sort((x,y)=>y.c-x.c);
+    if(!bad.length&&!list.some(i=>ans(i.k).note))box.replaceChildren(el("div",{className:"card",textContent:"ยังไม่มีข้อที่ไม่ผ่านในรอบนี้"}));
+    else{const pre=el("pre",{textContent:report()});const b=el("button",{className:"primary",textContent:"คัดลอกสรุปส่ง LINE"});
+      b.onclick=()=>navigator.clipboard.writeText(report()).then(()=>b.textContent="คัดลอกแล้ว").catch(()=>{getSelection().selectAllChildren(pre);b.textContent="กดค้างที่ข้อความเพื่อคัดลอก"});
+      box.replaceChildren(el("h2",{textContent:"สรุปสิ่งที่ต้องแก้"}),b,el("div",{className:"card"},pre),el("div",{className:"card",style:"padding:0"},...bad.map(itemEl)))}
+  }else box.replaceChildren(...ids().map(id=>{const a=audits[id],s=stat(a);
+    const b=el("button",{textContent:"เปิด"});b.onclick=()=>{cur=id;view="check";render()};
+    return el("div",{className:"card row"},el("div",{},el("strong",{textContent:a.date+" · "+s.score}),el("div",{className:"mute",textContent:`${a.who||"ไม่ระบุผู้ตรวจ"} · ไม่ผ่าน ${s.f} · สำคัญมาก ${s.cf}`})),el("div",{style:"flex:0"},b))}));
+  scrollTo(0,y);
+}
+$("new").onclick=()=>{const id="a"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);save(id,{date:today(),who:audits[cur]?.who||"",created:new Date().toISOString(),a:{},tpl:{groups:mg()}},true);cur=id;view="check";render()};
+$("pick").onchange=e=>{cur=e.target.value;render()};
+$("date").onchange=e=>{if(e.target.value){save(cur,{date:e.target.value});head()}};
+$("who").onchange=e=>{save(cur,{who:e.target.value});head()};
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{view=b.dataset.v;render()});
+$("new").disabled=true;
+(async()=>{
+  const use=async n=>{try{return await window.claude?.use(n)}catch(e){return null}};
+  db=await use("db");const user=await use("user");
+  if(db&&user&&(await user.can("data.write"))===false){canWrite=false;$("date").disabled=$("who").disabled=true}
+  $("new").disabled=!canWrite;
+  if(!db){try{audits=JSON.parse(localStorage.getItem(LS))||{}}catch(e){}try{master=JSON.parse(localStorage.getItem(LS+"-tpl"))}catch(e){}status("เก็บข้อมูลในเครื่องนี้เท่านั้น");render();return}
+  status(canWrite?"พร้อมใช้งาน":"ดูได้อย่างเดียว");
+  const typing=()=>{const f=document.activeElement;return f&&$("view").contains(f)&&/INPUT|TEXTAREA/.test(f.tagName)};
+  db.doc("config/checklist").onSnapshot(s=>{master=s.exists?s.data():null;if(!typing())render()},()=>status("โหลดหัวข้อไม่ได้ ลองเปิดใหม่"));
+  db.collection("audits").onSnapshot(q=>{
+    audits={};q.docs.forEach(d=>audits[d.id]=d.data());
+    if(typing())head();else render();
+  },()=>status("เชื่อมต่อฐานข้อมูลไม่ได้ ลองเปิดใหม่"));
+})();
+</script>
+</body>
+</html>
