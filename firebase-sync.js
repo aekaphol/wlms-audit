@@ -7,21 +7,47 @@
   const V = "https://www.gstatic.com/firebasejs/10.12.2/firebase-";
 
   function loginForm(A, auth) {
-    const box = document.createElement("form");
-    box.style.cssText = "position:fixed;inset:0;z-index:99;background:var(--bg);display:flex;flex-direction:column;justify-content:center;gap:10px;padding:24px";
-    box.innerHTML = '<h2>ใส่รหัสเข้าใช้งาน</h2><input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="รหัส 4 หลัก" required autocomplete="off" style="text-align:center;font-size:24px;letter-spacing:8px"><button class="primary">เข้าใช้งาน</button><div class="mute"></div>';
-    box.onsubmit = e => {
-      e.preventDefault();
-      const msg = box.lastChild;
+    const box = document.createElement("div");
+    box.style.cssText = "position:fixed;inset:0;z-index:99;overflow:auto;background:var(--bg);display:flex;padding:24px";
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "margin:auto;width:100%;max-width:300px;text-align:center";
+    wrap.innerHTML = '<img src="icon-192.png" alt="" width="96" height="96" style="border-radius:20px"><h2>ใส่รหัสเข้าใช้งาน</h2><div aria-live="polite" style="font-size:32px;letter-spacing:12px;height:48px"></div><div class="mute" role="status" style="min-height:24px"></div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:8px"></div>';
+    box.append(wrap);
+    const [dots, msg, pad] = [...wrap.children].slice(2);
+    let pin = "", busy = false;
+    const show = () => dots.textContent = "●".repeat(pin.length) + "○".repeat(4 - pin.length);
+
+    function press(k) {
+      if (busy) return;
+      if (k === "⌫") pin = pin.slice(0, -1);
+      else if (k === "ล้าง") pin = "";
+      else if (pin.length < 4) pin += k;
+      msg.textContent = "";
+      show();
+      if (pin.length < 4) return;
+      busy = true;
       msg.textContent = "กำลังตรวจรหัส…";
-      A.signInWithEmailAndPassword(auth, EMAIL, "wlms-" + box.elements.pin.value)
+      A.signInWithEmailAndPassword(auth, EMAIL, "wlms-" + pin)
         .catch(err => {
           msg.textContent = err.code === "auth/too-many-requests" ? "ลองผิดหลายครั้ง รอสักครู่แล้วลองใหม่"
             : err.code === "auth/network-request-failed" ? "ไม่มีอินเทอร์เน็ต"
             : "เข้าไม่ได้ ตรวจรหัสอีกครั้ง";
-          box.elements.pin.value = "";
+          pin = "";
+          busy = false;
+          show();
         });
-    };
+    }
+
+    for (const k of ["1", "2", "3", "4", "5", "6", "7", "8", "9", "ล้าง", "0", "⌫"]) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = k;
+      b.setAttribute("aria-label", k === "⌫" ? "ลบ" : k);
+      b.style.cssText = "height:68px;border-radius:16px;touch-action:manipulation;font-size:" + (k === "ล้าง" ? "18px" : "28px");
+      b.onclick = () => press(k);
+      pad.append(b);
+    }
+    show();
     document.body.append(box);
     return box;
   }
