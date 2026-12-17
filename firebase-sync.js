@@ -2,16 +2,25 @@
 (() => {
   const cfg = window.FIREBASE_CONFIG;
   if (!cfg) return;
+  // บัญชีกลางของร้าน รหัสผ่านใน Firebase คือ "wlms-" ตามด้วยรหัส 4 หลัก (ไม่เก็บรหัสไว้ในไฟล์นี้)
+  const EMAIL = "staff@wlms-audit.com";
   const V = "https://www.gstatic.com/firebasejs/10.12.2/firebase-";
 
   function loginForm(A, auth) {
     const box = document.createElement("form");
     box.style.cssText = "position:fixed;inset:0;z-index:99;background:var(--bg);display:flex;flex-direction:column;justify-content:center;gap:10px;padding:24px";
-    box.innerHTML = '<h2>เข้าสู่ระบบ</h2><input name="email" type="email" placeholder="อีเมล" required autocomplete="username"><input name="pass" type="password" placeholder="รหัสผ่าน" required autocomplete="current-password"><button class="primary">เข้าสู่ระบบ</button><div class="mute"></div>';
+    box.innerHTML = '<h2>ใส่รหัสเข้าใช้งาน</h2><input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="รหัส 4 หลัก" required autocomplete="off" style="text-align:center;font-size:24px;letter-spacing:8px"><button class="primary">เข้าใช้งาน</button><div class="mute"></div>';
     box.onsubmit = e => {
       e.preventDefault();
-      A.signInWithEmailAndPassword(auth, box.email.value, box.pass.value)
-        .catch(() => box.lastChild.textContent = "เข้าไม่ได้ ตรวจอีเมล รหัสผ่าน และอินเทอร์เน็ต");
+      const msg = box.lastChild;
+      msg.textContent = "กำลังตรวจรหัส…";
+      A.signInWithEmailAndPassword(auth, EMAIL, "wlms-" + box.elements.pin.value)
+        .catch(err => {
+          msg.textContent = err.code === "auth/too-many-requests" ? "ลองผิดหลายครั้ง รอสักครู่แล้วลองใหม่"
+            : err.code === "auth/network-request-failed" ? "ไม่มีอินเทอร์เน็ต"
+            : "เข้าไม่ได้ ตรวจรหัสอีกครั้ง";
+          box.elements.pin.value = "";
+        });
     };
     document.body.append(box);
     return box;
