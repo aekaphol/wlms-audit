@@ -48,6 +48,8 @@ summary{padding:12px;cursor:pointer;display:flex;justify-content:space-between;g
 .seg [data-r="f"][aria-pressed="true"]{border-color:var(--bad);color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad);font-weight:600}
 .seg [data-r="n"][aria-pressed="true"]{border-color:var(--na);box-shadow:inset 0 0 0 1px var(--na);font-weight:600}
 .fix{display:grid;gap:6px;margin-top:8px}.fix textarea{width:100%;background:var(--bg)}
+.photos{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}.th{width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
+.ov{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.88);display:flex;flex-direction:column;gap:12px;padding:16px;align-items:center;justify-content:center}.ov img{max-width:100%;max-height:75%;object-fit:contain;border-radius:8px}.ov .row{justify-content:center}.ov .row>*{flex:0 1 auto}
 .card{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:12px;margin-top:10px}
 pre{white-space:pre-wrap;font:14px/1.6 Sarabun,sans-serif}
 </style>
@@ -189,6 +191,45 @@ function field(i,key,label,type){
   x.onchange=()=>save(cur,{a:{[i.k]:{[key]:x.value}}});
   return el("label",{},label,x);
 }
+// รูปแนบ: ย่อเป็น JPEG แล้วเก็บแยกเอกสาร (คอลเลกชัน photos) ส่วนในผลตรวจเก็บแค่รหัสรูป
+const PH_MAX=4,phCache={};
+function shrink(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{URL.revokeObjectURL(u);let s=Math.min(1,960/Math.max(im.width,im.height)),q=.7,d;
+    for(let t=0;t<6;t++){const c=document.createElement("canvas");c.width=Math.max(1,Math.round(im.width*s));c.height=Math.max(1,Math.round(im.height*s));c.getContext("2d").drawImage(im,0,0,c.width,c.height);d=c.toDataURL("image/jpeg",q);if(d.length<=170000)return ok(d);q=Math.max(.4,q-.1);s*=.8}no()};
+  im.onerror=()=>{URL.revokeObjectURL(u);no()};im.src=u})}
+async function phGet(id){
+  if(phCache[id])return phCache[id];
+  try{const s=db?await db.collection("photos").doc(id).get():null;const d=s?(s.exists&&s.data().d):localStorage.getItem(LS+"-ph-"+id);if(d)phCache[id]=d;return d||null}catch(e){return null}}
+function phPut(id,d){
+  if(db)write(()=>db.collection("photos").doc(id).set({d}));
+  else try{localStorage.setItem(LS+"-ph-"+id,d)}catch(e){status("เก็บรูปในเครื่องนี้ไม่ได้ (พื้นที่เต็ม)")}}
+function phDel(id){
+  delete phCache[id];
+  if(db)write(()=>db.collection("photos").doc(id).delete());
+  else try{localStorage.removeItem(LS+"-ph-"+id)}catch(e){}}
+function viewer(i,id){
+  const im=el("img",{alt:"รูปแนบ",src:phCache[id]||""}),close=el("button",{textContent:"ปิด"});
+  const ov=el("div",{className:"ov"},im,el("div",{className:"row"},close,delBtn("ลบรูปนี้",()=>{
+    save(cur,{a:{[i.k]:{p:(ans(i.k).p||[]).filter(x=>x!==id)}}});phDel(id);ov.remove();render()})));
+  close.onclick=()=>ov.remove();document.body.append(ov);close.focus();
+}
+function photosEl(i){
+  const ph=ans(i.k).p||[],row=el("div",{className:"photos"});
+  ph.forEach(id=>{const im=el("img",{className:"th",alt:"รูปแนบ"});
+    phGet(id).then(d=>{if(d)im.src=d;else im.alt="โหลดรูปไม่ได้"});
+    im.onclick=()=>viewer(i,id);row.append(im)});
+  if(canWrite&&ph.length<PH_MAX){
+    const inp=el("input",{type:"file",accept:"image/*",multiple:true,hidden:true}),b=el("button",{textContent:"+ แนบรูป"+(ph.length?" ("+ph.length+"/"+PH_MAX+")":"")});
+    b.onclick=()=>inp.click();
+    inp.onchange=async()=>{
+      const files=[...inp.files].slice(0,PH_MAX-ph.length),ids=[...ph];let bad=0;
+      b.disabled=true;b.textContent="กำลังย่อรูป…";
+      for(const f of files){try{const d=await shrink(f),id=rid("p");phCache[id]=d;phPut(id,d);ids.push(id)}catch(e){bad++}}
+      if(ids.length>ph.length)save(cur,{a:{[i.k]:{p:ids}}});
+      if(bad)status("แนบรูปไม่สำเร็จ "+bad+" รูป ลองถ่ายหรือเลือกใหม่");
+      render()};
+    row.append(b,inp)}
+  return row}
 function itemEl(i){
   const r=ans(i.k).r;
   const seg=el("div",{className:"seg"},...[["p","ผ่าน"],["f","ไม่ผ่าน"]].map(([v,t])=>{
@@ -197,13 +238,13 @@ function itemEl(i){
   const d=el("div",{className:"item"},el("div",{},el("strong",{textContent:i.t}),i.c?el("span",{className:"crit",textContent:"สำคัญมาก"}):""),el("div",{className:"mute",textContent:i.s}),seg);
   const box=el("div",{className:"fix"},field(i,"note",r==="f"?"หมายเหตุ / สิ่งที่ต้องแก้":"หมายเหตุ","area"));
   if(r==="f")box.append(el("div",{className:"row"},field(i,"owner","ผู้รับผิดชอบ"),field(i,"due","กำหนดเสร็จ","date")));
-  d.append(box);
+  d.append(box,photosEl(i));
   return d;
 }
 function report(){
   const a=audits[cur],s=stat(a),list=all(a),bad=list.filter(i=>ans(i.k).r==="f").sort((x,y)=>y.c-x.c);
   const notes=list.filter(i=>ans(i.k).r!=="f"&&ans(i.k).note).map(i=>`- ${i.g}: ${i.t} - ${ans(i.k).note}`);
-  return [`ผลตรวจร้านเวียงหลวง ${a.date}`,`ผู้ตรวจ: ${a.who||"-"}`,`คะแนน ${s.score} · ตรวจ ${s.done}/${s.total} · ไม่ผ่าน ${s.f}`,"",...bad.map((i,x)=>{const v=ans(i.k);return `${x+1}. ${i.c?"[สำคัญมาก] ":""}${i.g}: ${i.t}${v.note?" - "+v.note:""}${v.owner?" ("+v.owner+")":""}${v.due?" ภายใน "+v.due:""}`}),...(notes.length?["","หมายเหตุอื่น",...notes]:[])].join("\n");
+  return [`ผลตรวจร้านเวียงหลวง ${a.date}`,`ผู้ตรวจ: ${a.who||"-"}`,`คะแนน ${s.score} · ตรวจ ${s.done}/${s.total} · ไม่ผ่าน ${s.f}`,"",...bad.map((i,x)=>{const v=ans(i.k);return `${x+1}. ${i.c?"[สำคัญมาก] ":""}${i.g}: ${i.t}${v.note?" - "+v.note:""}${v.p&&v.p.length?" [มีรูป "+v.p.length+"]":""}${v.owner?" ("+v.owner+")":""}${v.due?" ภายใน "+v.due:""}`}),...(notes.length?["","หมายเหตุอื่น",...notes]:[])].join("\n");
 }
 function input(value,label,onSave,area){
   const x=el(area?"textarea":"input",{value,disabled:!canWrite});if(area)x.rows=2;

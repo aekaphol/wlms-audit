@@ -31,7 +31,10 @@
         .catch(err => {
           msg.textContent = err.code === "auth/too-many-requests" ? "ลองผิดหลายครั้ง รอสักครู่แล้วลองใหม่"
             : err.code === "auth/network-request-failed" ? "ไม่มีอินเทอร์เน็ต"
-            : "เข้าไม่ได้ ตรวจรหัสอีกครั้ง";
+            : ["auth/invalid-credential", "auth/user-not-found", "auth/wrong-password"].includes(err.code) ? "รหัสไม่ตรง หรือยังไม่ได้สร้างบัญชีใน Firebase"
+            : err.code === "auth/operation-not-allowed" || err.code === "auth/configuration-not-found" ? "ยังไม่ได้เปิด Email/Password ใน Firebase"
+            : "เข้าไม่ได้";
+          msg.textContent += " (" + err.code + ")";
           pin = "";
           busy = false;
           show();
@@ -66,6 +69,8 @@
       const r = F.doc(fs, path);
       return {
         set: d => F.setDoc(r, d),
+        get: async () => { const s = await F.getDoc(r); return { exists: s.exists(), data: () => s.data() }; },
+        delete: () => F.deleteDoc(r),
         update: d => F.setDoc(r, d, { merge: true }),
         onSnapshot: (next, err) => F.onSnapshot(r, s => next({ exists: s.exists(), data: () => s.data() }), err)
       };
